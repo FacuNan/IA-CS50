@@ -105,27 +105,34 @@ class Sentence():
         """
         Returns the set of all cells in self.cells known to be mines.
         """
-        raise NotImplementedError
+        return self.cells if len(self.cells) == self.count else set()
 
     def known_safes(self):
         """
         Returns the set of all cells in self.cells known to be safe.
         """
-        raise NotImplementedError
+        return self.cells if self.count == 0 else set()
+        
 
     def mark_mine(self, cell):
         """
         Updates internal knowledge representation given the fact that
         a cell is known to be a mine.
         """
-        raise NotImplementedError
+        if cell in self.cells:
+            self.cells.remove(cell)
+            self.count -= 1
+
+        
 
     def mark_safe(self, cell):
         """
         Updates internal knowledge representation given the fact that
         a cell is known to be safe.
         """
-        raise NotImplementedError
+        if cell in self.cells:
+            self.cells.remove(cell)
+        
 
 
 class MinesweeperAI():
@@ -168,22 +175,79 @@ class MinesweeperAI():
             sentence.mark_safe(cell)
 
     def add_knowledge(self, cell, count):
-        """
-        Called when the Minesweeper board tells us, for a given
-        safe cell, how many neighboring cells have mines in them.
+        vecinos = set()
 
-        This function should:
-            1) mark the cell as a move that has been made
-            2) mark the cell as safe
-            3) add a new sentence to the AI's knowledge base
-               based on the value of `cell` and `count`
-            4) mark any additional cells as safe or as mines
-               if it can be concluded based on the AI's knowledge base
-            5) add any new sentences to the AI's knowledge base
-               if they can be inferred from existing knowledge
-        """
-        raise NotImplementedError
+        # 1) Registrar movimiento
+        self.moves_made.add(cell)
 
+        # 2) Marcar celda como segura
+        self.mark_safe(cell)
+
+        # 3) Buscar vecinos
+        for fila in range(cell.row - 1, cell.row + 2):
+            for col in range(cell.col - 1, cell.col + 2):
+
+                # No agregar la misma celda
+                if (fila, col) != cell:
+
+                    # Verificar que esté dentro del tablero
+                    if 0 <= fila < self.height and 0 <= col < self.width:
+                        vecinos.add((fila, col))
+
+        # Crear nueva Sentence evitando duplicados
+        nueva_sentence = Sentence(vecinos, count)
+
+        existe = False
+        for sentence in self.knowledge:
+            if sentence.cells == nueva_sentence.cells and sentence.count == nueva_sentence.count:
+                existe = True
+
+        if not existe:
+            self.knowledge.append(nueva_sentence)
+
+        # 4) Marcar minas y seguras conocidas
+        for sentence in self.knowledge:
+            for mine in sentence.known_mines():
+                self.mark_mine(mine)
+
+            for safe in sentence.known_safes():
+                self.mark_safe(safe)
+
+        # 5) Inferencia
+        nuevas_sentencias = []
+
+        for sentence1 in self.knowledge:
+            for sentence2 in self.knowledge:
+
+                if sentence1.cells < sentence2.cells:
+                    new_cells = sentence2.cells - sentence1.cells
+                    new_count = sentence2.count - sentence1.count
+
+                    nueva = Sentence(new_cells, new_count)
+
+                    existe = False
+                    for sentence in self.knowledge:
+                        if sentence.cells == nueva.cells and sentence.count == nueva.count:
+                            existe = True
+
+                    for sentence in nuevas_sentencias:
+                        if sentence.cells == nueva.cells and sentence.count == nueva.count:
+                            existe = True
+
+                    if not existe:
+                        nuevas_sentencias.append(nueva)
+
+        # Agregar conocimiento nuevo
+        for sentence in nuevas_sentencias:
+            self.knowledge.append(sentence)
+
+        # Volver a revisar si las nuevas reglas permiten descubrir algo
+        for sentence in self.knowledge:
+            for mine in sentence.known_mines():
+                self.mark_mine(mine)
+
+            for safe in sentence.known_safes():
+                self.mark_safe(safe)
     def make_safe_move(self):
         """
         Returns a safe cell to choose on the Minesweeper board.
